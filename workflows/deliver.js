@@ -129,11 +129,13 @@ const groundRules = `Working rules:
 - Use the Write and Edit tools for files.
 - Run one command per Bash call, with no && chaining, pipes or redirects. Allow rules match single commands.
 - Commit your work. The gate checks HEAD and fails on uncommitted changes.
-- Never write Red-For, Green-For, Test-Fix-For or No-Test trailers, and never tick tasks.md. The gate writes those.
+- Never write Red-For, Green-For, Test-Fix-For, No-Test or Spec-Amended trailers, and never tick tasks.md. The gate and the main session write those.
 - Stay in scope. Small fixes in your path are welcome. Cross-cutting refactors are not.`
 
+// A human may amend the spec during delivery, so every agent reads it at HEAD, never at the approved commit.
 const source = change
-  ? `Read the approved change in openspec/changes/${change}/: proposal.md, design.md, tasks.md and specs/.`
+  ? `Read the approved change in openspec/changes/${change}/: proposal.md, design.md, tasks.md and specs/, each as it is at HEAD.
+Commits with a "Spec-Amended: ${change}" trailer are corrections a human approved after ${approved}. They are part of the approved change, not a departure from it. Judge the code against the spec as amended.`
   : `The approved brief:\n\n${input.brief}`
 
 const constraints = input.constraints ? `\n\nConstraints from the proposal and design:\n${input.constraints}` : ''

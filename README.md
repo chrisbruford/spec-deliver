@@ -83,7 +83,7 @@ test: npm test
 lint: npm run lint
 ```
 
-It checks that new tests fail first, that tests stay untouched between red and green, that protected paths such as specs, CI and test runner config stay untouched, and that the verify commands pass. A group whose tests cannot fail first, such as mutation-killing tests, can name its own proof with a `Gate:` command. An agent with a shell could still forge the gate's local records, so consumer CI and human review remain the backstop.
+It checks that new tests fail first, that tests stay untouched between red and green, that protected paths such as specs, CI and test runner config stay untouched, and that the verify commands pass. If the spec, proposal or design turns out to be wrong during delivery, you approve a correction and it is committed with a `Spec-Amended` trailer. The gate accepts that commit, and only for those files, so the reviews judge the code against the corrected spec. A group whose tests cannot fail first, such as mutation-killing tests, can name its own proof with a `Gate:` command. An agent with a shell could still forge the gate's local records, so consumer CI and human review remain the backstop.
 
 ### Review
 

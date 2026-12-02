@@ -47,6 +47,7 @@ const { add } = require('./math')
 test('add', () => assert.equal(add(1, 2), 3))
 T
   echo 'The system SHALL multiply.' > openspec/changes/c/specs/cap/spec.md
+  echo 'Multiply in math.js.' > openspec/changes/c/design.md
   cat > openspec/changes/c/tasks.md <<'T'
 ## 1. Multiply
 
@@ -622,6 +623,125 @@ echo 'allow: ^\.github/' >> .config/spec-deliver/verify; echo 'test: true' > .co
 expect 0 'protected=0' 'preflight applies allow' -- preflight .github/workflows/deploy.yml
 
 expect 0 'version=' 'version needs no repo or approval' -- version
+
+# --- spec amendments -----------------------------------------------------------
+
+# A human-approved correction to the change's spec, proposal or design. Trailer names change c unless told otherwise.
+amend_commit() {
+  echo 'Multiply integers only.' >> openspec/changes/c/design.md
+  commit -m 'docs(spec): amend design' -m "Spec-Amended: ${1:-c}"
+}
+
+node_repo amend-final
+green_group; amend_commit; accept_docs
+expect 0 'PASS' 'an amendment to design.md passes final against the first approval' -- final --approved "$APPROVED" --change c
+
+node_repo amend-check
+amend_commit
+expect 0 'PASS' 'amend passes on a valid amendment' -- amend --approved "$APPROVED"
+echo '// later' >> math.js; commit -m later
+expect 1 'head-not-amendment' 'amend fails when HEAD is not an amendment' -- amend --approved "$APPROVED"
+
+node_repo amend-spec-and-tasks
+echo 'The system SHALL multiply integers.' >> openspec/changes/c/specs/cap/spec.md
+echo 'Why: integers.' > openspec/changes/c/proposal.md
+printf '\n## 3. Integers\n\n- [ ] 3.1 Reject floats\n' >> openspec/changes/c/tasks.md
+commit -m 'docs(spec): amend' -m 'Spec-Amended: c'
+expect 0 'PASS' 'an amendment may change specs, proposal and tasks.md' -- amend --approved "$APPROVED"
+
+for path in mul.test.js .config/spec-deliver/verify openspec/specs/cap/spec.md math.js; do
+  node_repo "amend-scope-${path//\//-}"
+  mkdir -p "$(dirname "$path")"; echo '# extra' >> "$path"
+  amend_commit
+  expect 1 "protected-path path=$path" "an amendment that also changes $path fails amend" -- amend --approved "$APPROVED"
+  green_group 2>/dev/null; accept_docs
+  expect 1 "protected-path path=$path" "an amendment that also changes $path fails final" -- final --approved "$APPROVED" --change c
+done
+
+node_repo amend-no-trailer
+green_group; accept_docs
+echo 'Quietly different.' >> openspec/changes/c/design.md; commit -m 'docs: tweak'
+expect 1 'protected-path path=openspec/changes/c/design.md' 'a design.md edit without the trailer still fails' -- final --approved "$APPROVED" --change c
+
+node_repo amend-slipped
+green_group; amend_commit
+echo 'Slipped in.' >> openspec/changes/c/design.md; echo docs > README.md; commit -m 'docs: readme'
+"$GATE" task --approved "$APPROVED" --group 2 --change c --no-test docs >/dev/null
+expect 1 'protected-path path=openspec/changes/c/design.md' 'tampering: an edit to an amended file in a later code commit fails' -- final --approved "$APPROVED" --change c
+
+node_repo amend-other-change
+green_group; amend_commit other
+expect 1 'head-not-amendment' 'amend refuses a trailer naming another change' -- amend --approved "$APPROVED"
+accept_docs
+expect 1 'protected-path path=openspec/changes/c/design.md' 'a Spec-Amended trailer naming another change does not count' -- final --approved "$APPROVED" --change c
+
+node_repo amend-mid-group
+red_commit; "$GATE" red --approved "$APPROVED" --group 1 >/dev/null
+echo 'The system SHALL multiply integers.' >> openspec/changes/c/specs/cap/spec.md
+commit -m 'docs(spec): amend spec' -m 'Spec-Amended: c'
+implement
+expect 0 'PASS' 'an amended spec between red and green is not a test edit' -- task --approved "$APPROVED" --group 1 --change c
+
+node_repo amend-add-group
+green_group
+printf '\n## 3. Integers\n\n- [ ] 3.1 Reject floats\n' >> openspec/changes/c/tasks.md
+amend_commit; accept_docs
+sed -i.bak 's/- \[ \] 3.1/- [x] 3.1/' openspec/changes/c/tasks.md && rm openspec/changes/c/tasks.md.bak; commit -m tick
+expect 1 'group-not-delivered group=3' 'a group an amendment adds must be delivered' -- final --approved "$APPROVED" --change c
+echo '// floats' >> math.js; commit -m floats
+"$GATE" task --approved "$APPROVED" --group 3 --change c --no-test 'not really' >/dev/null
+expect 1 'no-test-not-allowed group=3' 'a group an amendment adds is checked as usual' -- final --approved "$APPROVED" --change c
+
+node_repo amend-drop-group
+green_group; accept_docs
+sed -i.bak '/^## 1/,/^## 2/{/^## 2/!d;}' openspec/changes/c/tasks.md; rm openspec/changes/c/tasks.md.bak
+sed -i.bak 's/^## 2\. Docs (no-test)/## 2. Docs/' openspec/changes/c/tasks.md; rm openspec/changes/c/tasks.md.bak
+amend_commit
+expect 0 'PASS' 'an amendment cannot undo a delivered group or its no-test kind' -- final --approved "$APPROVED" --change c
+
+node_repo amend-drop-undelivered
+green_group
+sed -i.bak '/^## 2/,$d' openspec/changes/c/tasks.md; rm openspec/changes/c/tasks.md.bak
+amend_commit
+expect 1 'group-not-delivered group=2' 'an amendment cannot drop an approved group' -- final --approved "$APPROVED" --change c
+
+node_repo amend-gate-line
+printf '\n## 3. Kill mutants (no-test)\n\nGate: test -f proof\n\n- [ ] 3.1 Add tests\n' >> openspec/changes/c/tasks.md
+amend_commit
+expect 1 'evidence-failed' 'a Gate: line an amendment adds is run' -- task --approved "$APPROVED" --group 3 --change c --no-test mutants
+
+node_repo amend-merge
+green_group; amend_commit; accept_docs
+git checkout -q -b side HEAD~1; echo '// side' >> math.js; commit -m side; git checkout -q main
+git merge -q --no-ff --no-edit side >/dev/null
+expect 0 'PASS' 'a clean merge after an amendment passes final' -- final --approved "$APPROVED" --change c
+git checkout -q side; echo '// more' >> math.js; commit -m more; git checkout -q main
+git merge -q --no-ff --no-commit side >/dev/null 2>&1; echo 'Hidden.' >> openspec/changes/c/design.md; git add -A; git commit -q --no-verify -m merge
+expect 1 'protected-path path=openspec/changes/c/design.md' 'tampering: a design.md edit hidden in a merge fails' -- final --approved "$APPROVED" --change c
+
+node_repo amend-after-revert
+green_group
+echo 'Oops.' >> openspec/changes/c/design.md; commit -m oops
+git revert --no-edit HEAD >/dev/null
+amend_commit; accept_docs
+expect 0 'PASS' 'a reverted edit does not block a later amendment of the same file' -- final --approved "$APPROVED" --change c
+
+node_repo amend-on-top-of-edit
+green_group
+echo 'Unapproved.' >> openspec/changes/c/design.md; commit -m 'docs: tweak'
+amend_commit
+expect 1 'protected-path path=openspec/changes/c/design.md' 'tampering: an amendment cannot bless an earlier unapproved edit the user never saw' -- amend --approved "$APPROVED"
+# The skill's recovery: undo the amendment, put the file back as approved, amend again.
+git reset -q --hard HEAD~1
+git checkout -q "$APPROVED" -- openspec/changes/c/design.md; commit -m 'docs: restore approved design'
+amend_commit
+expect 0 'PASS' 'an amendment made after restoring the approved file passes' -- amend --approved "$APPROVED"
+
+node_repo amend-revert
+green_group; accept_docs
+echo 'Oops.' >> openspec/changes/c/design.md; commit -m oops
+git revert --no-edit HEAD >/dev/null
+expect 0 'PASS' 'a reverted design.md edit still passes, as before' -- final --approved "$APPROVED" --change c
 
 # --- other stacks ------------------------------------------------------------
 

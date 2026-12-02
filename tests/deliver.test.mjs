@@ -200,6 +200,10 @@ test('agents are told the gate alone writes trailers and ticks', async () => {
   const { calls } = await run(base, world())
   assert.match(calls.find(c => c.label.startsWith('implement')).prompt, /never write Red-For, Green-For/i)
   assert.match(calls.find(c => c.label.startsWith('test-writer')).prompt, /--trailer "Red-For: 1"/)
+  // Only the main session writes an amendment, after the user approves it.
+  for (const label of ['implement', 'test-writer']) {
+    assert.match(calls.find(c => c.label.startsWith(label)).prompt, /never write [^.]*Spec-Amended/i, label)
+  }
 })
 
 test('the agent cap stops the run', async () => {
@@ -332,6 +336,15 @@ test('conformance reviews the whole delivery against the whole change', async ()
   assert.match(review.prompt, /openspec\/changes\/add-mul\/: proposal\.md, design\.md, tasks\.md and specs\//)
   assert.match(review.prompt, /git diff abc1234\.\.HEAD/)
   assert.match(review.prompt, /every scenario/i)
+})
+
+test('reviewers judge the code against the spec as amended, not as first approved', async () => {
+  const { calls } = await run(base, world())
+  for (const label of ['conformance', 'review 1']) {
+    const prompt = calls.find(c => c.label === label).prompt
+    assert.match(prompt, /as it is at HEAD/, label)
+    assert.match(prompt, /Spec-Amended: add-mul/, label)
+  }
 })
 
 test('quick deliveries are checked against the brief', async () => {
