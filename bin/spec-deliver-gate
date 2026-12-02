@@ -7,6 +7,7 @@
 #   spec-deliver-gate status   --approved SHA --group ID
 #   spec-deliver-gate red      --approved SHA --group ID
 #   spec-deliver-gate test-fix --approved SHA --group ID
+#   spec-deliver-gate amend    --approved SHA
 #   spec-deliver-gate task     --approved SHA --group ID [--change NAME] [--head SHA] [--no-test REASON [--since SHA]]
 #   spec-deliver-gate final    --approved SHA [--change NAME]
 #
@@ -14,6 +15,11 @@
 # line in tasks.md, as they stood at the approved commit, so nothing committed
 # during delivery can weaken them. preflight reads the working-tree verify file,
 # because it runs before approval.
+#
+# A commit with a "Spec-Amended: <change>" trailer, made after a human approves it,
+# may change the change's specs/, proposal.md, design.md and tasks.md, and nothing
+# else. The first approval stays the base for every record and for the verify file.
+# Groups in an amendment's tasks.md add to the approved plan, and never remove from it.
 #
 # The last line of output is always: GATE <mode> <PASS|FAIL|ERROR> ...
 # Exit codes: 0 pass, 1 fail, 2 usage or configuration error.
@@ -33,7 +39,7 @@ LOCAL_FILES='^\.config/spec-deliver/[^/]*\.local\.'
 
 MODE=${1:-}
 [ $# -gt 0 ] && shift
-APPROVED='' GROUP='' CHANGE='' SINCE='' EXPECT_HEAD='' NO_TEST=0 NO_TEST_REASON=''
+APPROVED='' SPEC_CHANGE='' GROUP='' CHANGE='' SINCE='' EXPECT_HEAD='' NO_TEST=0 NO_TEST_REASON=''
 PATHS=()
 
 head_sha() { git rev-parse --short HEAD 2>/dev/null || echo none; }
@@ -46,7 +52,7 @@ fail() { finish 1 FAIL "reason=$1"; }
 error() { finish 2 ERROR "reason=$1"; }
 
 case "$MODE" in
-  preflight | baseline | status | red | test-fix | task | final) ;;
+  preflight | baseline | status | red | test-fix | amend | task | final) ;;
   version)
     VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$(dirname "$0")/../.claude-plugin/plugin.json" 2>/dev/null | head -1)
     finish 0 PASS "version=${VERSION:-unknown}"
@@ -76,7 +82,7 @@ done
 # These values reach git patterns and file names, so keep them to safe characters.
 [[ "$GROUP" =~ ^[A-Za-z0-9_-]*$ ]] || error bad-group
 [[ "$CHANGE" =~ ^[A-Za-z0-9._-]*$ ]] || error bad-change
-case "$MODE" in preflight | baseline | final) ;; *) [ -n "$GROUP" ] || error missing-group ;; esac
+case "$MODE" in preflight | baseline | amend | final) ;; *) [ -n "$GROUP" ] || error missing-group ;; esac
 [ "$NO_TEST" = 1 ] && [ -z "$NO_TEST_REASON" ] && error missing-no-test-reason
 
 TOP=$(git rev-parse --show-toplevel 2>/dev/null) || error not-a-repo
@@ -90,7 +96,15 @@ else
   git log -1 --format=%B "$APPROVED" | grep -q '^Spec-Approved: ' || error not-approved
   git merge-base --is-ancestor "$APPROVED" HEAD || error not-ancestor
   VERIFY=$(git show "$APPROVED:.config/spec-deliver/verify" 2>/dev/null) || error no-verify-file
+  # Amendments name the change the approval names. An unsafe name allows none.
+  SPEC_CHANGE=$(git log -1 --format=%B "$APPROVED" | sed -n 's/^Spec-Approved: //p' | head -1)
+  [[ "$SPEC_CHANGE" =~ ^[A-Za-z0-9._-]+$ ]] || SPEC_CHANGE=''
 fi
+SPEC_CHANGE_RE=${SPEC_CHANGE//./\\.}
+AMENDED="^Spec-Amended: $SPEC_CHANGE_RE\$"
+# The files an amendment may change. Matches nothing without a change.
+AMENDABLE='^$'
+[ -z "$SPEC_CHANGE" ] || AMENDABLE="^openspec/changes/$SPEC_CHANGE_RE/(specs/|(proposal|design|tasks)\.md$)"
 
 STATE=$(git rev-parse --absolute-git-dir)/spec-deliver
 mkdir -p "$STATE" || error no-state-dir
@@ -116,7 +130,8 @@ done
 
 commands() { grep -Ev '^(protect|test-files|allow):' <<<"$VERIFY_LINES"; }
 
-test_paths() { grep -E -e "$TEST_FILES" | grep -Ev -e "$LOCKFILES"; }
+# The change's own specs/ match the default test pattern, but they are the spec, not tests.
+test_paths() { grep -E -e "$TEST_FILES" | grep -Ev -e "$LOCKFILES" | grep -Ev -e "$AMENDABLE"; }
 protected_paths() { grep -Ev "$LOCAL_FILES" | grep -E -e "$PROTECT" | grep -Ev -e "$ALLOW"; }
 
 # Runs one command, keeping full output in the log and showing the tail.
@@ -155,11 +170,40 @@ commit_files() { # <commit> [extra diff-tree flags]
   git diff-tree --no-renames --no-commit-id --name-only -z -r "$@" "$commit" | tr '\0' '\n'
 }
 
+is_amendment() { # <commit>
+  [ -n "$SPEC_CHANGE" ] && git log -1 --format=%B "$1" | grep -qxF "Spec-Amended: $SPEC_CHANGE"
+}
+
+blob() { git rev-parse -q --verify "$1:$2" || echo none; } # <commit> <path>
+
+# A spec file as last approved: at the newest amendment up to <upto> that changed it, or at approval.
+approved_blob() { # <path> <upto>
+  local last
+  last=$(git log -1 --format=%H -E --grep="$AMENDED" "$APPROVED..$2" -- "$1")
+  blob "${last:-$APPROVED}" "$1"
+}
+
+# Protected paths must match approval, except the change's spec files, which must match the
+# newest amendment. Content is compared, not commits, so a reverted edit is no edit, and an
+# edit cannot hide in a later code commit or a merge.
 require_protected_intact() {
-  local files hit
+  local files hit commit touched path
   files=$(changed_files "$APPROVED" HEAD) || error git-diff-failed
-  hit=$(protected_paths <<<"$files" | head -1)
+  hit=$(protected_paths <<<"$files" | grep -Ev -e "$AMENDABLE" | head -1)
   [ -z "$hit" ] || fail "protected-path path=$hit"
+  [ -n "$SPEC_CHANGE" ] || return 0
+  while IFS= read -r path; do
+    [ "$(blob HEAD "$path")" = "$(approved_blob "$path" HEAD)" ] || fail "protected-path path=$path"
+  done < <(protected_paths <<<"$files" | grep -E -e "$AMENDABLE")
+  # An amendment changes only spec files, and starts from the spec as last approved, so its diff is all the user saw.
+  for commit in $(git rev-list -E --grep="$AMENDED" "$APPROVED..HEAD"); do
+    touched=$(commit_files "$commit") || error git-diff-failed
+    hit=$(grep -v '^$' <<<"$touched" | grep -Ev -e "$AMENDABLE" | head -1)
+    [ -z "$hit" ] || fail "protected-path path=$hit amendment=$(git rev-parse --short "$commit")"
+    while IFS= read -r path; do
+      [ "$(blob "$commit^" "$path")" = "$(approved_blob "$path" "$commit^")" ] || fail "protected-path path=$path"
+    done < <(protected_paths <<<"$touched" | grep -E -e "$AMENDABLE")
+  done
 }
 
 # Fails if any test file changed between two commits.
@@ -216,22 +260,32 @@ red_checked() { # <group> <red sha>
   [ -f "$STATE/$1.red" ] && [ "$(cat "$STATE/$1.red")" = "$2" ]
 }
 
-# Prints "<id> <heading>" for each group with unticked tasks in the approved tasks.md.
-approved_groups() {
-  git show "$APPROVED:openspec/changes/$CHANGE/tasks.md" 2>/dev/null | awk '
-    /^## / {
-      split(substr($0, 4), words, " ")
-      id = words[1]; sub(/\.$/, "", id)
-      heading = $0
-    }
-    /^[ \t]*- \[ \]/ && id != "" && !(id in seen) { seen[id] = 1; print id, heading }
-  '
+# The approval, then each amendment since, oldest first.
+plans() {
+  echo "$APPROVED"
+  [ -z "$SPEC_CHANGE" ] || git log --reverse --format=%H -E --grep="$AMENDED" "$APPROVED..HEAD"
 }
 
-# Prints the "Gate: <command>" line under the group's heading in the approved tasks.md, if any.
+# Prints "<id> <heading>" for each group with unticked tasks in the approved or an amended tasks.md.
+# An amendment can add a group but not drop one, so a group may print once per plan.
+approved_groups() {
+  local plan
+  for plan in $(plans); do
+    git show "$plan:openspec/changes/$CHANGE/tasks.md" 2>/dev/null | awk '
+      /^## / {
+        split(substr($0, 4), words, " ")
+        id = words[1]; sub(/\.$/, "", id)
+        heading = $0
+      }
+      /^[ \t]*- \[ \]/ && id != "" && !(id in seen) { seen[id] = 1; print id, heading }
+    '
+  done
+}
+
+# Prints the "Gate: <command>" line under the group's heading in the latest approved tasks.md, if any.
 group_gate() { # <group>
   [ -n "$CHANGE" ] || return 0
-  git show "$APPROVED:openspec/changes/$CHANGE/tasks.md" 2>/dev/null | awk -v group="$1" '
+  git show "$(plans | tail -1):openspec/changes/$CHANGE/tasks.md" 2>/dev/null | awk -v group="$1" '
     /^## / { split(substr($0, 4), words, " "); id = words[1]; sub(/\.$/, "", id); inside = (id "" == group "") }
     inside && /^Gate:/ { sub(/^Gate:[ \t]*/, ""); print; exit }
   '
@@ -243,7 +297,8 @@ no_test_allowed() { # <group>
     [ -z "$TEST_COMMAND" ]
     return
   fi
-  approved_groups | grep -qE "^$1 .*\((no-test|refactor)\)"
+  # Not grep -q: an early exit breaks the pipe, and pipefail would read a match as a failure.
+  approved_groups | grep -E "^$1 .*\((no-test|refactor)\)" >/dev/null
 }
 
 # Ticks every task under the "## <group>." heading, printing how many headings matched.
@@ -334,6 +389,14 @@ case "$MODE" in
     [ -z "$hit" ] || fail "not-a-test path=$hit"
     git rev-parse HEAD >"$STATE/$GROUP.testfix"
     finish 0 PASS
+    ;;
+
+  # Checks an amendment as soon as it is committed, before any agent builds on it.
+  amend)
+    require_clean
+    is_amendment HEAD || fail head-not-amendment
+    require_protected_intact
+    finish 0 PASS "amended=$(git rev-parse --short HEAD)"
     ;;
 
   # Passing task is acceptance: it ticks the group and commits Green-For.

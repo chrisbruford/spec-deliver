@@ -88,4 +88,14 @@ check "the PR body is not built from the evidence pack" absent 'Build the body f
 check "evidence outside the diff goes to a PR comment" grep -q 'gh pr comment <number> --body-file' "$S"
 check "settings ask before commenting on a PR" grep -q 'Bash(gh pr comment:\*)' "$C"
 
+# Found delivering ems EMS-74: four spec corrections waited for archive, so every review judged the code against a wrong spec.
+W=skills/spec-deliver/references/workflow.md
+check "a correction amends the spec with its own trailer" grep -q -- '--trailer "Spec-Amended: <change-name>"' "$S"
+check "the gate checks an amendment as soon as it is committed" grep -q 'spec-deliver-gate amend' "$S"
+check "an amendment needs the user's approval" grep -qi 'Approve this amendment' "$S"
+check "corrections are not deferred to archive or a second approval" absent 'approve it again|at archive' "$S"
+check "the evidence pack names the amendments" grep -q '## Spec amendments' "$S"
+check "the workflow reference lists the amendment trailer" grep -q 'Spec-Amended: <change>' "$W"
+check "the workflow reference lists the amend mode" grep -qF '| `amend` |' "$W"
+
 exit $fail

@@ -28,6 +28,9 @@
     │       │   (up to 2 fix rounds, then stop and report)
     │       └─ findings no test can prove stop for a human
     │
+    ├─ AMEND ← HUMAN GATE, whenever the spec, proposal or design is found wrong
+    │   └─ commit with a Spec-Amended trailer, then gate amend; delivery goes on
+    │
     ├─ 5 QA: workflow spec-deliver:review
     │   ├─ qa and adversarial lenses read the change
     │   ├─ lenses chosen by diff, verify each finding, dedup, rank, report file
@@ -51,6 +54,7 @@
 | `status` | Reports `none`, `red-unchecked`, `red` or `green` for a group. Fails on a `Green-For` that `task` did not write |
 | `red` | HEAD is the group's `Red-For` commit, it touches a test file, and the test command fails |
 | `test-fix` | HEAD is a `Test-Fix-For` commit that touches only tests, made after a checked red and before green |
+| `amend` | Clean tree, HEAD is a `Spec-Amended` commit for the approved change, and protected paths are intact |
 | `task` | Clean tree, HEAD is the reviewed commit (`--head`), protected paths intact, no test edits since red or the last test fix, a tracked code change since red, verify commands pass, the group's `Gate:` command passes. Then ticks the group and commits `Green-For` |
 | `final` | All of the above across every group, every approved group delivered, every `Gate:` command checked at its accepted commit, group tests still present, every task ticked, verify commands pass |
 
@@ -83,6 +87,17 @@ Every `label: command` line runs, and any other line that is not a comment is an
 
 The defaults protect the verify file, CI workflows, Claude settings, stable specs, the change's spec, proposal and design, and common test runner config. If a change must edit a protected path, add an `allow:` line before approval. `gate preflight` lists the protected paths a plan touches.
 
+### Amendments
+
+A commit with a `Spec-Amended: <change>` trailer may change the change's `specs/`, `proposal.md`, `design.md` and `tasks.md`. The skill writes it only after the user approves the diff. The gate compares content, not only the net diff:
+
+- a `Spec-Amended` commit that changes any other file fails `protected-path ... amendment=<sha>`. The verify file, tests, CI, Claude settings, `openspec/specs/` and test runner config stay frozen at the first approval, so an amendment cannot change what done means.
+- each spec file at HEAD must match the newest amendment that changed it, or the approval. So an edit without the trailer, or with a trailer that names another change, still fails `protected-path`, even when it hides in a later code commit or a merge. An edit that a later commit reverts is no edit.
+- each amendment must start from the spec as last approved, so its diff is all the user saw. An amendment cannot approve an earlier edit made without the trailer.
+- the first `Spec-Approved` commit stays the base for `--approved` and for every group record, so nothing delivered before an amendment is lost.
+
+`gate final` holds delivery to every group in the approved `tasks.md` and in each amendment's `tasks.md`. An amendment can add a group, but it cannot drop one, or take away the `(no-test)` mark of a delivered group. A group's `Gate:` line comes from the latest amendment.
+
 Generated lock files, such as `packages.lock.json` or `pnpm-lock.yaml`, never count as test files, even inside a test project.
 
 The gate runs verify commands and `Gate:` commands from the approved commit, but not the scripts or config files they read. If a command runs a repo script, add that script to `protect:`, along with any manifest that defines the command, such as `package.json`. Put pass conditions in the command itself, for example `--break-at 100`, rather than in a config file an agent can edit.
@@ -93,6 +108,7 @@ The gate runs verify commands and `Gate:` commands from the approved commit, but
 | --- | --- | --- |
 | `Spec-Approved: <change>` | The skill, after human approval | The commit that freezes the rules |
 | `Red-For: <group>` | The test writer | Failing tests for a group |
+| `Spec-Amended: <change>` | The main session, after a human approves the amendment | A correction to the change's `specs/`, `proposal.md`, `design.md` or `tasks.md`, and nothing else |
 | `Test-Fix-For: <group>` | The main session, after a human agrees a test is wrong | A test-only fix after red |
 | `Green-For: <group>` | `gate task` | The group passed |
 | `No-Test: <reason>` | `gate task` | The group had no tests of its own |

@@ -208,7 +208,7 @@ If the request touches auth, payments, personal data or migrations and `--high-r
 18. **When the workflow finishes**, read its result:
 
     - `complete`: continue. Keep the result's `conformance` verdicts for Phase 6. For `--signoff`, sign-off covers every group, including the last: show what the group changed and ask with AskUserQuestion, then repeat step 17 if groups remain.
-    - `stopped` with reason `test-defect`: the implementer says a test is wrong, and `detail` proposes a fix. Read the test and check the claim, then ask the user. If they agree, make only that test change. Never rewrite history to change a test.
+    - `stopped` with reason `test-defect`: the implementer says a test is wrong, and `detail` proposes a fix. Read the test and check the claim, then ask the user. If they agree, make only that test change. Never rewrite history to change a test. If the test is wrong because the spec or design is wrong, amend the spec first (step 18a).
 
       For a `code` group, commit the change and record it, then repeat step 17:
 
@@ -221,13 +221,37 @@ If the request touches auth, payments, personal data or migrations and `--high-r
       ```
 
       For a `no-test` or `refactor` group, there is no red step, so `gate test-fix` refuses. Commit with `git commit -m "test: <summary>"` and no trailer. Then repeat step 17 with this group's `kind` set to `no-test`. For a refactor group, tell the user first that the gate then stops checking the group's test edits. `gate final` accepts this, because the approved heading allows no red step.
-    - `stopped` with reason `conformance-escalate`: the conformance review found something no test can prove, such as a departure from `design.md` or an ambiguous spec. Show `detail` and ask the user to fix it in this session, amend the spec and approve it again, or accept it as a gap in the evidence pack. Repeat step 17 after a fix, so the conformance review runs again.
+    - `stopped` with reason `conformance-escalate`: the conformance review found something no test can prove, such as a departure from `design.md` or an ambiguous spec. Show `detail` and ask the user to fix the code in this session, amend the spec (step 18a) if the spec or design is what is wrong, or accept it as a gap in the evidence pack. Repeat step 17 after a fix or an amendment, so the conformance review runs again.
     - `stopped` with reason `conformance-failed`: the fix rounds did not clear the conformance findings in `detail`. Report them and ask the user how to proceed.
     - `stopped` with a `fixGroup` in the result: the stop happened inside a conformance fix group. Handle the reason as above, then add `fixGroup` to `groups` when you repeat step 17, so the group resumes from its commits.
     - `stopped` for any other reason: report `reason`, `group` and `detail`, and ask the user how to proceed. Do not work around a stop. Rerunning resumes from commits. If the detail says the auto mode classifier denied a gate command, tell the user that `/auto-mode-setup` can describe `spec-deliver-gate` as this repo's local test gate.
     - `refused`: report the reason and stop.
 
     Carry the result's `notes` into Phase 5.
+
+18a. **Amend the spec** when you find that the change's spec, proposal or design is wrong, at any point after approval: a conformance escalation, a test defect, or a QA finding. Make the correction when you find it. Reviewers and the conformance review read the spec at HEAD, so a known error left in place makes them judge the code against the wrong spec. Not for `--quick`: its criteria live in the approval commit, so record the correction in the evidence pack.
+
+    1. Edit only `openspec/changes/<change-name>/specs/`, `proposal.md` and `design.md`. Edit `tasks.md` too if the correction needs new work: add a group, never remove or untick one, because the gate still requires every group the plan has held. Do not touch the verify file, tests, CI, test runner config or `openspec/specs/`. An amendment corrects what to build. It must not change what done means.
+    2. Run `openspec validate "<change-name>" --strict`.
+    3. Show the user the diff and the reason for it. Use AskUserQuestion: "Approve this amendment to <change-name>?" Never infer approval. If the user says no, use `git restore` to drop the edit and ask how to proceed.
+    4. On approval, commit only those files:
+
+       ```bash
+       git add openspec/changes/<change-name>
+       ```
+
+       ```bash
+       git commit -m "docs(spec): amend <change-name>: <summary>" --trailer "Spec-Amended: <change-name>"
+       ```
+
+    5. Check it at once:
+
+       ```bash
+       spec-deliver-gate amend --approved <approved_sha>
+       ```
+
+       If it fails with `protected-path ... amendment=<sha>`, the commit holds a file an amendment may not change, and every later gate call will fail on it. Nothing is built on the commit yet, so undo it with `git reset --soft HEAD~1`, unstage the other files, and commit again. This is the only history rewrite the skill makes. If it fails with `protected-path path=<file>` and no `amendment=`, an earlier commit changed that file without the trailer, so the user did not see all of the change. Undo the amendment the same way, put the file back as last approved with `git checkout <approved_sha or the last amendment> -- <file>`, commit that, and make the amendment again.
+    6. Keep `approved_sha` as it is. The first approval stays the base for every gate call. If `tasks.md` gained a group, add it to `groups` when you repeat step 17.
 
 ### Phase 5: QA
 
@@ -240,6 +264,8 @@ If the request touches auth, payments, personal data or migrations and `--high-r
     - **Critical / High**: fix before continuing. If the engineer defers one, record that in the evidence pack.
     - **Medium**: surface to the engineer with your recommendation. Fix the ones they choose.
     - **Low / Info**: mention briefly. The engineer decides.
+
+    If a finding shows that the spec, proposal or design is wrong, amend it now (step 18a), then fix the code against the amended spec.
 
     Deliver a fix that changes testable behaviour test-first: repeat step 17 with one group per fix, `{id: "qa1", title: "<finding title>", kind: "code", qa: true, detail: "<file:line, scenario and suggestion>"}`, and the same `approvedSha` and `change`. Make other fixes, such as docs or config, in this session.
 
@@ -266,6 +292,9 @@ If the request touches auth, payments, personal data or migrations and `--high-r
 
     **Approved commit**: <sha>
     **Tier**: <tier>
+
+    ## Spec amendments
+    <per Spec-Amended commit since approval (`git log --format='%h %s' -E --grep='^Spec-Amended: <change-name>$' <approved_sha>..HEAD`): the commit, what changed and why, or "None">
 
     ## Gate
     <the final gate's last line, and the verify commands it ran>

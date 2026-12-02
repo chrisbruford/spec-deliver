@@ -1,3 +1,18 @@
+# Migrating to 4.5
+
+4.5 lets a human-approved correction to the spec, proposal or design land when it is found, not at archive. In-flight deliveries resume without changes.
+
+| Before | After |
+| --- | --- |
+| Any edit to the change's `specs/`, `proposal.md` or `design.md` after approval failed `protected-path`, and a second `Spec-Approved` commit failed `nothing-delivered`. Corrections waited for the archive commit | The skill shows the edit, asks the user, and commits it with a `Spec-Amended: <change>` trailer. `gate amend --approved <sha>` checks it at once. Delivery goes on against the first approval |
+| | A `Spec-Amended` commit may change only the change's `specs/`, `proposal.md`, `design.md` and `tasks.md`. Any other file in it fails `protected-path ... amendment=<sha>` |
+| Protected paths were checked on the net diff only | The change's own spec files must match the newest amendment, and each amendment must start from the spec as last approved. An edit cannot hide in a later code commit or a merge, and an amendment cannot approve an edit the user did not see |
+| `gate final` read groups from the approved `tasks.md` only | It reads the approved `tasks.md` and each amendment's. An amendment can add a group but not drop one. `Gate:` lines come from the latest amendment |
+| The change's `specs/` files counted as test files | They are the spec, so an amendment between red and green is not a test edit |
+| Agents read the spec at HEAD, but were not told amendments are approved | Every agent prompt says that `Spec-Amended` commits are part of the approved change, and that agents must never write that trailer |
+
+**In-flight changes**: corrections you already recorded in the evidence pack, to be made at archive, can now be made as amendments. If a spec edit was already committed without the trailer, `git revert` it, then make it again as an amendment.
+
 # Migrating to 4.4
 
 4.4 changes the PR body to describe the end state of the code, with diagrams. In-flight deliveries resume without changes.
