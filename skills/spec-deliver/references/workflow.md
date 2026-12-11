@@ -115,6 +115,8 @@ The gate runs verify commands and `Gate:` commands from the approved commit, but
 
 Write trailers with `git commit --trailer`, so they share one block with any other trailers.
 
+The gate reads progress from the trailer block of each commit on the branch's own line since approval (`git log --first-parent`). A trailer-like line in the body, outside the last paragraph, does not count. You can merge the base branch into the change branch: the merge commit adds no trailers, and the gate ignores commits that the merge brings in, such as squash commits whose bodies copy another change's `Green-For` lines.
+
 ## Group Kinds
 
 Set in the `tasks.md` heading, for example `## 3. Update docs (no-test)`.

@@ -743,6 +743,68 @@ echo 'Oops.' >> openspec/changes/c/design.md; commit -m oops
 git revert --no-edit HEAD >/dev/null
 expect 0 'PASS' 'a reverted design.md edit still passes, as before' -- final --approved "$APPROVED" --change c
 
+# --- merging the base branch ---------------------------------------------------
+
+# Merges a base-branch commit with message $1 into main. Its later date makes it the newest
+# commit in a plain git log, so a walk that is not first-parent picks it first.
+merge_base_commit() {
+  git checkout -q -B upstream "$(git rev-list --max-parents=0 HEAD)"
+  echo upstream >> upstream.txt; git add upstream.txt
+  GIT_AUTHOR_DATE="2090-01-01 00:00 +0000" GIT_COMMITTER_DATE="2090-01-01 00:00 +0000" git commit -q --no-verify -m "$1"
+  git checkout -q main
+  git merge -q --no-ff --no-edit upstream >/dev/null
+}
+
+# GitHub copies each branch commit's message into a squash commit's body.
+SQUASH='feat: another change (#12)
+
+* test: mul
+
+Red-For: 1
+
+* chore(spec-deliver): accept group 1
+
+Green-For: 9
+Green-For: 1
+No-Test: no-test-group
+
+* docs: tidy'
+
+node_repo merge-squash
+merge_base_commit "$SQUASH"
+expect 0 "state=none base=$(git rev-parse --short "$APPROVED")" 'markers in a merged squash body are not this change'"'"'s progress' -- status --approved "$APPROVED" --group 1
+
+node_repo merge-squash-after
+green_group
+GREEN=$(git rev-parse --short HEAD)
+merge_base_commit "$SQUASH"
+expect 0 "base=$GREEN" 'the base is the branch'"'"'s own last acceptance, not a merged one' -- status --approved "$APPROVED" --group 2
+accept_docs
+expect 0 'PASS' 'final ignores markers in a merged squash body' -- final --approved "$APPROVED" --change c
+
+node_repo merge-trailers
+merge_base_commit 'feat: rebased from another change
+
+Green-For: 2'
+expect 0 'state=none' 'a real trailer on a merged base-branch commit is not this change'"'"'s progress' -- status --approved "$APPROVED" --group 2
+
+node_repo merge-amended
+merge_base_commit 'docs: amend another change
+
+Spec-Amended: c'
+green_group; accept_docs
+expect 0 'PASS' 'a merged Spec-Amended commit is not an amendment of this change' -- final --approved "$APPROVED" --change c
+
+node_repo own-squash
+git commit -q --no-verify --allow-empty -m "$SQUASH"
+expect 0 'state=none' 'markers in the body of the branch'"'"'s own squash commit are not trailers' -- status --approved "$APPROVED" --group 1
+
+node_repo merge-forged
+merge_base_commit "$SQUASH"
+red_commit; "$GATE" red --approved "$APPROVED" --group 1 >/dev/null; implement
+git commit -q --no-verify --allow-empty -m 'feat: done' -m 'Green-For: 1'
+expect 1 'green-not-recorded' 'tampering: a forged Green-For on the branch is still refused after a merge' -- status --approved "$APPROVED" --group 1
+
 # --- other stacks ------------------------------------------------------------
 
 python_cycle() {

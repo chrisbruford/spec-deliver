@@ -294,7 +294,7 @@ If the request touches auth, payments, personal data or migrations and `--high-r
     **Tier**: <tier>
 
     ## Spec amendments
-    <per Spec-Amended commit since approval (`git log --format='%h %s' -E --grep='^Spec-Amended: <change-name>$' <approved_sha>..HEAD`): the commit, what changed and why, or "None">
+    <per Spec-Amended commit since approval (`git log --first-parent --format='%h %s%x09%(trailers:key=Spec-Amended,valueonly,separator=%x2C)' <approved_sha>..HEAD`, the lines that end in `<change-name>`): the commit, what changed and why, or "None">
 
     ## Gate
     <the final gate's last line, and the verify commands it ran>
