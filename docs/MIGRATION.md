@@ -1,3 +1,12 @@
+# Migrating to 4.5.1
+
+4.5.1 fixes a collision with squash merges. In-flight deliveries resume without changes.
+
+| Before | After |
+| --- | --- |
+| The gate found `Red-For`, `Green-For`, `Test-Fix-For`, `No-Test` and `Spec-Amended` by searching all commit text since approval. On a repo that squash-merges, GitHub copies each branch commit's message into the squash body. After the change branch merged the base branch, the gate read another change's markers as its own: `status` failed `green-not-recorded` or reported the wrong `base`, and `final` failed `green-not-recorded`, `red-without-green` or `red-not-checked` on groups the change never had. The workaround was a local `git replace --graft` | The gate reads only each commit's trailer block, and only commits on the branch's own first-parent line. Merging the base branch is supported: the merge commit adds no trailers, and the commits it brings in do not count |
+| | A trailer line that is not in the last paragraph of the message does not count. The skill and the deliver workflow already write trailers with `git commit --trailer`, which puts them there |
+
 # Migrating to 4.5
 
 4.5 lets a human-approved correction to the spec, proposal or design land when it is found, not at archive. In-flight deliveries resume without changes.

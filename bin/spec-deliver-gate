@@ -101,7 +101,6 @@ else
   [[ "$SPEC_CHANGE" =~ ^[A-Za-z0-9._-]+$ ]] || SPEC_CHANGE=''
 fi
 SPEC_CHANGE_RE=${SPEC_CHANGE//./\\.}
-AMENDED="^Spec-Amended: $SPEC_CHANGE_RE\$"
 # The files an amendment may change. Matches nothing without a change.
 AMENDABLE='^$'
 [ -z "$SPEC_CHANGE" ] || AMENDABLE="^openspec/changes/$SPEC_CHANGE_RE/(specs/|(proposal|design|tasks)\.md$)"
@@ -170,8 +169,27 @@ commit_files() { # <commit> [extra diff-tree flags]
   git diff-tree --no-renames --no-commit-id --name-only -z -r "$@" "$commit" | tr '\0' '\n'
 }
 
+# Progress is read from trailers on the branch's own commits since approval, newest first:
+# only the message's trailer block counts, and only the first-parent line. So a merged base
+# branch adds nothing, even when its squash commits copy a "Green-For: 1" line into their body.
+trailer_log() { # <key> <upto> [git log args...] -> "<sha><TAB><value>" per trailer
+  local key=$1 upto=$2; shift 2
+  git log --first-parent --format="%H%x09%(trailers:key=$key,valueonly,unfold,separator=%x09)" "$APPROVED..$upto" "$@" |
+    awk -F'\t' '{ for (i = 2; i <= NF; i++) if ($i != "") print $1 "\t" $i }'
+}
+
+trailer_values() { # <commit> <key>
+  git log -1 --format="%(trailers:key=$2,valueonly,unfold)" "$1" | grep -v '^$'
+}
+
+# The change's amendments up to <upto>, newest first.
+amendments() { # <upto> [git log args...]
+  [ -n "$SPEC_CHANGE" ] || return 0
+  trailer_log Spec-Amended "$@" | awk -F'\t' -v change="$SPEC_CHANGE" '$2 == change { print $1 }'
+}
+
 is_amendment() { # <commit>
-  [ -n "$SPEC_CHANGE" ] && git log -1 --format=%B "$1" | grep -qxF "Spec-Amended: $SPEC_CHANGE"
+  [ -n "$SPEC_CHANGE" ] && trailer_values "$1" Spec-Amended | grep -xF "$SPEC_CHANGE" >/dev/null
 }
 
 blob() { git rev-parse -q --verify "$1:$2" || echo none; } # <commit> <path>
@@ -179,7 +197,7 @@ blob() { git rev-parse -q --verify "$1:$2" || echo none; } # <commit> <path>
 # A spec file as last approved: at the newest amendment up to <upto> that changed it, or at approval.
 approved_blob() { # <path> <upto>
   local last
-  last=$(git log -1 --format=%H -E --grep="$AMENDED" "$APPROVED..$2" -- "$1")
+  last=$(amendments "$2" -- "$1" | head -1)
   blob "${last:-$APPROVED}" "$1"
 }
 
@@ -196,7 +214,7 @@ require_protected_intact() {
     [ "$(blob HEAD "$path")" = "$(approved_blob "$path" HEAD)" ] || fail "protected-path path=$path"
   done < <(protected_paths <<<"$files" | grep -E -e "$AMENDABLE")
   # An amendment changes only spec files, and starts from the spec as last approved, so its diff is all the user saw.
-  for commit in $(git rev-list -E --grep="$AMENDED" "$APPROVED..HEAD"); do
+  for commit in $(amendments HEAD); do
     touched=$(commit_files "$commit") || error git-diff-failed
     hit=$(grep -v '^$' <<<"$touched" | grep -Ev -e "$AMENDABLE" | head -1)
     [ -z "$hit" ] || fail "protected-path path=$hit amendment=$(git rev-parse --short "$commit")"
@@ -231,9 +249,9 @@ require_tests_present() { # <red>
   done < <(test_paths <<<"$files")
 }
 
-# Newest commit since approval carrying a trailer. Group ids are already validated.
+# Newest commit since approval carrying a trailer.
 trailer_commit() { # <trailer> <group> [upto]
-  git log --format=%H -E --grep="^$1: $2\$" -1 "$APPROVED..${3:-HEAD}"
+  trailer_log "$1" "${3:-HEAD}" | awk -F'\t' -v group="$2" '$2 == group && !found++ { print $1 }'
 }
 
 # Tests are frozen from the red commit, or from the newest test fix the gate checked.
@@ -263,7 +281,7 @@ red_checked() { # <group> <red sha>
 # The approval, then each amendment since, oldest first.
 plans() {
   echo "$APPROVED"
-  [ -z "$SPEC_CHANGE" ] || git log --reverse --format=%H -E --grep="$AMENDED" "$APPROVED..HEAD"
+  amendments HEAD --reverse
 }
 
 # Prints "<id> <heading>" for each group with unticked tasks in the approved or an amended tasks.md.
@@ -351,7 +369,7 @@ case "$MODE" in
     else CURRENT='red-unchecked'
     fi
     # Groups run in order, so a group starts where the last one was accepted.
-    BASE=$(git log --format=%H -E --grep='^Green-For: ' -1 "$APPROVED..HEAD")
+    BASE=$(trailer_log Green-For HEAD | awk -F'\t' 'NR == 1 { print $1 }')
     finish 0 PASS "state=$CURRENT base=$(git rev-parse --short "${BASE:-$APPROVED}")"
     ;;
 
@@ -448,18 +466,17 @@ No-Test: $NO_TEST_REASON"
   final)
     require_clean
     require_protected_intact
-    GREENS=$(git log --format=%H -E --grep='^Green-For: ' "$APPROVED..HEAD")
-    REDS=$(git log --format=%H -E --grep='^Red-For: ' "$APPROVED..HEAD")
+    GREENS=$(trailer_log Green-For HEAD)
+    REDS=$(trailer_log Red-For HEAD)
     [ -n "$GREENS" ] || fail nothing-delivered
 
-    for commit in $REDS; do
-      group=$(git log -1 --format=%B "$commit" | sed -n 's/^Red-For: //p' | head -1)
+    while IFS=$'\t' read -r commit group; do
+      [ -n "$commit" ] || continue
       [[ "$group" =~ ^[A-Za-z0-9_-]+$ ]] || fail bad-trailer
       [ -n "$(trailer_commit Green-For "$group")" ] || fail "red-without-green group=$group"
-    done
+    done <<<"$REDS"
 
-    for commit in $GREENS; do
-      group=$(git log -1 --format=%B "$commit" | sed -n 's/^Green-For: //p' | head -1)
+    while IFS=$'\t' read -r commit group; do
       [[ "$group" =~ ^[A-Za-z0-9_-]+$ ]] || fail bad-trailer
       red=$(trailer_commit Red-For "$group")
       if [ -n "$red" ]; then
@@ -468,13 +485,13 @@ No-Test: $NO_TEST_REASON"
         require_tests_unchanged "$base" "$commit"
         require_tests_present "$red"
       else
-        git log -1 --format=%B "$commit" | grep -q '^No-Test: ' || fail "green-without-red group=$group"
+        [ -n "$(trailer_values "$commit" No-Test)" ] || fail "green-without-red group=$group"
         no_test_allowed "$group" || fail "no-test-not-allowed group=$group"
       fi
       if [ "$commit" = "$(trailer_commit Green-For "$group")" ]; then
         green_recorded "$group" "$commit" || fail "green-not-recorded group=$group"
       fi
-    done
+    done <<<"$GREENS"
 
     if [ -n "$CHANGE" ]; then
       TASKS=openspec/changes/$CHANGE/tasks.md
