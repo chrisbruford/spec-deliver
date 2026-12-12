@@ -1,3 +1,13 @@
+# Migrating to 4.5.2
+
+4.5.2 makes two reviewer agents fit for use outside the workflow. Nothing changes for deliveries.
+
+| Before | After |
+| --- | --- |
+| `qa-code-reviewer`'s description asked to be invoked proactively as code is written, with four worked examples, and loaded in every session | A short description: review a finished change, or when asked; not for trivial edits |
+| `adversarial-reviewer` assumed a diff in every step | It also reviews plans, designs, ADRs and decision questions. The threat-model, diff-walk and final re-read steps apply to diffs only |
+| | `qa-code-reviewer` checks a frontend change in a browser when the `agent-browser` command is installed |
+
 # Migrating to 4.5.1
 
 4.5.1 fixes a collision with squash merges. In-flight deliveries resume without changes.
