@@ -1,0 +1,9 @@
+{
+  "name": "spec-deliver",
+  "version": "4.5.2",
+  "description": "Spec-driven delivery with OpenSpec, human approval, a test-first gate, specialist review, and PR evidence.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Spec Deliver"
+  }
+}

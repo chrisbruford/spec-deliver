@@ -172,7 +172,7 @@ Original idea text here
 
 ## Resume
 
-Run `/spec-deliver:spec-deliver` again. It reads the state file and reconciles it with disk. Inside delivery, `gate status` reports each group's state, so finished groups are skipped and a group left at red continues with its implementer.
+Run `/spec-deliver:spec-deliver` in Claude Code or `$spec-deliver:spec-deliver` in Codex. It reads the state file and reconciles it with disk. Inside delivery, `gate status` reports each group's state, so finished groups are skipped and a group left at red continues with its implementer.
 
 The gate's records live in `.git/spec-deliver/`, so a delivery belongs to one clone. In a fresh clone, `gate final` reports `red-not-checked` or `evidence-not-checked` because the proof that red failed, or that a `Gate:` command passed, is gone. Finish on the original clone, or have the engineer accept the gap in the evidence pack.
 

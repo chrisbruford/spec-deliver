@@ -2,7 +2,7 @@
 description: "Show help for the spec-deliver plugin"
 ---
 
-Show the following help text:
+Show the following help text. In Codex, use `$spec-deliver:` for each command, list Codex CLI with subagent support as the client prerequisite, and replace the setup script path with the installed plugin's `scripts/setup.sh` path. The installed plugin root is two directories above this skill's directory.
 
 ```
 # Spec Deliver: Spec-Driven Delivery
@@ -19,6 +19,8 @@ Short specs, human approval, test-first delivery checked by a deterministic gate
   /spec-deliver:spec-deliver <change> --skip-explore  Go straight to propose
   /spec-deliver:parallel-review [base]           Multi-lens review, also standalone
   /spec-deliver:help                             This help text
+
+  Init defaults to the current client. Use --tools claude,codex for both.
 
 ## Workflow
 

@@ -9,7 +9,7 @@ Review pending changes with specialist lenses. The value is in the verification 
 
 ## Inputs
 
-`/spec-deliver:parallel-review [base] [--change <name>] [--all-lenses]`
+Use `/spec-deliver:parallel-review` in Claude Code or `$spec-deliver:parallel-review` in Codex. Both accept `[base] [--change <name>] [--all-lenses]`.
 
 - `base` defaults to `main`. Prefer `origin/main` when local main may be stale.
 - `--change <name>` gives the qa and adversarial lenses the change's spec, and writes the report into that OpenSpec change.
@@ -35,18 +35,19 @@ If the diff is over about 2,000 authored lines (excluding lockfiles) or 20 files
 
 ### 3. Start the review
 
-Call the Workflow tool with name `spec-deliver:review` and these `args`:
+Build these workflow `args`:
 
 - `base`, `branch`, `files` (as an array), and `stats` (the diff summary line).
 - `allLenses: true` if `--all-lenses` was passed.
 - `change`: the change name, if `--change` was passed. The qa and adversarial lenses then review against its proposal, design and specs.
 - `ponytail: true` if the `ponytail:ponytail-review` skill is in your available skills list. Otherwise omit it. The selector decides whether it runs.
 
-Tell the user the review has started, then **end your turn**. The completion notification restarts you here.
+- Claude Code: call the Workflow tool with name `spec-deliver:review`. Tell the user the review has started, then **end your turn**. The completion notification restarts you here.
+- Codex: run `review` with the same `args` using the [Codex workflow instructions](../../docs/codex-workflows.md). Wait for the specialist subagents to finish and use the adapter's `result` in step 4.
 
 ### 4. Write the report
 
-If the result's status is `refused`, report the reason and stop. If you read the result from the output file, its `.result` field is a JSON string, so parse it with `jq '.result | fromjson'`. Otherwise write the report to `openspec/changes/<change>/review.md` when `--change` was given, or to `.config/spec-deliver/review-<branch>.local.md` when it was not, replacing `/` with `-` in the branch name so the file stays git-ignored.
+If the result's status is `refused`, report the reason and stop. The Claude Code workflow output file stores `.result` as a JSON string, so parse it with `jq '.result | fromjson'`. The Codex adapter's `.result` is already an object. Write the report to `openspec/changes/<change>/review.md` when `--change` was given, or to `.config/spec-deliver/review-<branch>.local.md` when it was not, replacing `/` with `-` in the branch name so the file stays git-ignored.
 
 ```markdown
 # Review: {branch} → {base}
@@ -75,7 +76,7 @@ Show the user the verdict, finding counts, gaps and report path. `INCOMPLETE` me
 
 Success is **coverage, not zero findings**, which is empirically unreachable with stochastic reviewers (arXiv:2509.01494). The pass is complete when every lens that ran returned, every file has a verdict, and the test suite was attempted.
 
-If `failedLenses` or `uncoveredFiles` is not empty, rerun those lenses with the Agent tool using `spec-deliver:<lens>-reviewer`, or `spec-deliver:qa-code-reviewer` for `qa`. Never present a partial review as complete.
+If `failedLenses` or `uncoveredFiles` is not empty, or the tests lens did not report an attempt, redo the missing work before calling the review complete. In Claude Code, rerun those lenses with the Agent tool using `spec-deliver:<lens>-reviewer`, or `spec-deliver:qa-code-reviewer` for `qa`. In Codex, repeat the relevant requests with fresh subagents and have reviewers explicitly cover any missing files or test execution. Use the corrected replies in the adapter and redo any verification requests it emits. If a gap remains, report the review as incomplete.
 
 ## Notes
 

@@ -1,6 +1,6 @@
 # Spec Deliver
 
-Spec-driven delivery for Claude Code: **idea → short spec → human approval → test-first delivery → review → PR**.
+Spec-driven delivery for Claude Code and Codex: **idea → short spec → human approval → test-first delivery → review → PR**.
 
 You approve what gets built. Agents build it group by group, and a deterministic gate decides when it is done, not the agent doing the work.
 
@@ -16,12 +16,13 @@ You approve what gets built. Agents build it group by group, and a deterministic
 
 ## Prerequisites
 
-- [Claude Code](https://claude.com/claude-code) with dynamic workflows enabled
-- Node.js 20.19+
+- [Claude Code](https://claude.com/claude-code) with dynamic workflows enabled, or [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) with plugin and subagent support
+- Node.js 20.19+ and OpenSpec 1.12.0
+- Git and GitHub CLI for opening pull requests
 
 ## Installation
 
-### Once per device
+### Claude Code
 
 ```bash
 # 1. Add the repo as a plugin marketplace
@@ -34,19 +35,26 @@ You approve what gets built. Agents build it group by group, and a deterministic
 bash ~/.claude/plugins/cache/spec-deliver/spec-deliver/<version>/scripts/setup.sh
 ```
 
-The setup script sets npm's global prefix to `~/.npm-global` and adds it to your shell profiles. Read it first if you manage Node with a version manager.
+### Codex
+
+Run these in your shell:
+
+```bash
+codex plugin marketplace add chrisbruford/spec-deliver
+codex plugin add spec-deliver@spec-deliver
+```
+
+To try a local checkout, pass its absolute path to `codex plugin marketplace add` in place of the GitHub repo. Open a new Codex session after installation. To install OpenSpec, run `npm install -g @fission-ai/openspec@1.12.0` using your existing npm setup, or run `bash scripts/setup.sh` from the plugin checkout. The setup script sets npm's global prefix to `~/.npm-global` and adds it to your shell profiles, so read it first if you manage Node with a version manager.
 
 ### Once per repo
 
-```
-/spec-deliver:init
-```
+Run `/spec-deliver:init` in Claude Code or `$spec-deliver:init` in Codex. Add `--tools claude,codex` to set up OpenSpec for both clients. In a repo already set up with Spec Deliver on Claude Code, `openspec init --tools codex --profile core` adds the Codex skills while preserving the existing spec configuration and verify file. If the repo uses local mode, use the init skill to add the new tool's generated files to the local excludes.
 
-This creates `openspec/`, the verify file that defines done, the permissions delivery needs in your personal `.claude/settings.local.json`, and a CI check. Commit the result, and open the repo interactively once to accept the trust dialog, because allow rules are ignored in untrusted workspaces.
+Init creates `openspec/`, the verify file that defines done, and a CI check. For Claude Code it adds personal permissions to `.claude/settings.local.json`. Open the repo interactively once to accept the trust dialog for those rules. Codex uses the active session sandbox and approval policy.
 
 If your team does not want spec-deliver files in the repo, choose local mode. Init excludes the tooling in `.git/info/exclude`, and each PR is opened from a clean branch that holds only the delivered change.
 
-To enable the plugin for all contributors, add this to the repo's `.claude/settings.json`:
+To enable the Claude Code plugin for contributors, add this to the repo's `.claude/settings.json`:
 
 ```json
 {
@@ -58,17 +66,17 @@ To enable the plugin for all contributors, add this to the repo's `.claude/setti
 
 ## Usage
 
-| Command | Use for |
-| --- | --- |
-| `/spec-deliver:spec-deliver "add JWT auth"` | A feature, from idea to PR |
-| `/spec-deliver:spec-deliver "fix rounding bug" --quick` | A bug fix or small change: acceptance tests, no spec documents |
-| `/spec-deliver:spec-deliver "move card vault" --high-risk` | Auth, payments, migrations: full design |
-| `/spec-deliver:spec-deliver "move card vault" --signoff` | Sign off each group before the next one starts |
-| `/spec-deliver:spec-deliver add-jwt-auth --skip-explore` | Skip straight to the spec |
-| `/spec-deliver:parallel-review [base]` | Review any branch, standalone |
-| `/spec-deliver:help` | Show help |
+| Claude Code | Codex | Use for |
+| --- | --- | --- |
+| `/spec-deliver:spec-deliver "add dark mode"` | `$spec-deliver:spec-deliver "add dark mode"` | A feature, from idea to PR |
+| `/spec-deliver:spec-deliver "fix rounding bug" --quick` | `$spec-deliver:spec-deliver "fix rounding bug" --quick` | A small change with acceptance tests |
+| `/spec-deliver:spec-deliver "move card vault" --high-risk` | `$spec-deliver:spec-deliver "move card vault" --high-risk` | A change that needs a full design |
+| `/spec-deliver:spec-deliver "move card vault" --signoff` | `$spec-deliver:spec-deliver "move card vault" --signoff` | Sign off each group |
+| `/spec-deliver:spec-deliver add-dark-mode --skip-explore` | `$spec-deliver:spec-deliver add-dark-mode --skip-explore` | Skip straight to the spec |
+| `/spec-deliver:parallel-review [base]` | `$spec-deliver:parallel-review [base]` | Review a branch on its own |
+| `/spec-deliver:help` | `$spec-deliver:help` | Show help |
 
-If a run is interrupted, run `/spec-deliver:spec-deliver` again. It resumes from the state file and commits.
+If a run is interrupted, invoke the delivery skill again. It resumes from the state file and commits. Claude Code runs delivery and review as background workflows. Codex uses native subagents in the active session with the same workflow JavaScript and gate. `--max-output-tokens` is a Claude Code option. See the [Codex workflow instructions](docs/codex-workflows.md).
 
 ## How It Works
 
@@ -117,10 +125,10 @@ Every stage covers a model weakness. Re-test this list on each model release, an
 Before leaving delivery to run:
 
 - **What done means**: review `.config/spec-deliver/verify`. It is frozen at approval.
-- **What it may touch**: enable [sandboxing](https://code.claude.com/docs/en/sandboxing) with a network allowlist. It covers shell commands only.
+- **What it may touch**: use the sandbox and approval policy for your client. For Claude Code, see [sandboxing](https://code.claude.com/docs/en/sandboxing).
 - **Secrets**: keep credentials out of the environment and out of reach. A sandbox with mounted credentials is still an exfiltration path.
-- **What stops it**: the workflow stops after 2 retries per group, and caps agents. Pass `--max-output-tokens` to cap spend too.
-- **Who signs off**: protect the default branch and require human review. `git push` is an `ask` rule, so background agents cannot push.
+- **What stops it**: the workflow stops after 2 retries per group and caps agents. In Claude Code, `--max-output-tokens` also caps output tokens.
+- **Who signs off**: protect the default branch and require human review. Claude Code has an `ask` rule for `git push`. In Codex, the main agent asks for confirmation before external actions.
 - **Untrusted input**: treat issue and PR text as data. Don't paste it into a spec unread.
 - **Plugins**: pin the versions you install, and read a plugin's hooks and scripts before enabling it. This one ships no hooks.
 

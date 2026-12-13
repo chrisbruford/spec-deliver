@@ -68,5 +68,5 @@ ok "Device setup complete!"
 echo ""
 echo "Next steps:"
 echo "  1. Open a project directory"
-echo "  2. Run /spec-deliver:init to set up the project"
-echo "  3. Run /spec-deliver:spec-deliver \"your idea\" to start delivering"
+echo '  2. Run /spec-deliver:init in Claude Code or $spec-deliver:init in Codex'
+echo '  3. Use /spec-deliver:spec-deliver "your idea" or $spec-deliver:spec-deliver "your idea"'
