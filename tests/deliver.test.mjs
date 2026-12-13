@@ -131,7 +131,11 @@ test('the implementer gets 2 retries, then the run stops', async () => {
 
 test('the group reviewer is told allow rules match single commands', async () => {
   const { calls } = await run(base, world())
-  assert.match(calls.find(c => c.label.startsWith('review')).prompt, /one command per shell call/i)
+  for (const label of ['test-writer 1', 'implement 1', 'review 1', 'conformance']) {
+    const { prompt } = calls.find(call => call.label === label)
+    assert.match(prompt, /one command per shell call/i)
+    assert.match(prompt, /without adding git -C/)
+  }
 })
 
 test('a retry tells the implementer why it failed', async () => {

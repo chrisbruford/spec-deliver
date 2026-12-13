@@ -125,9 +125,11 @@ async function gate(mode, group, extra = '') {
 
 const baseOf = line => /base=(\S+)/.exec(line)?.[1] ?? ''
 
+const shellRules = 'Run one command per shell call from the target repository. Run Git commands as written, without adding git -C, pipes, or chaining that can change how permissions match.'
+
 const groundRules = `Working rules:
 - Use file editing tools for files.
-- Run one command per shell call, with no && chaining, pipes or redirects. Allow rules can depend on the command being run separately.
+- ${shellRules} Use file tools for edits that would otherwise need shell redirects.
 - Commit your work. The gate checks HEAD and fails on uncommitted changes.
 - Never write Red-For, Green-For, Test-Fix-For, No-Test or Spec-Amended trailers, and never tick tasks.md. The gate and the main session write those.
 - Stay in scope. Small fixes in your path are welcome. Cross-cutting refactors are not.`
@@ -233,7 +235,7 @@ Run git rev-parse --absolute-git-dir, then read spec-deliver/${group.id}.red.log
 Then run git diff ${approved}..HEAD to see this group in the context of the whole delivery so far.
 Report as blocking only what must change before acceptance: a spec scenario with no real test, a test that proves less than its scenario, a vacuous or hardcoded test, code built only to satisfy a test, wrong behaviour, a weakened test command in a manifest such as package.json, a departure from design.md or a constraint, behaviour an earlier group delivered that this group breaks, or work outside the change's scope that no task asks for.
 Do not report style.
-Read files with the available file tools. Run one command per shell call, with no pipes or chaining.`,
+Read files with the available file tools. ${shellRules}`,
       { label: `review ${group.id}`, agentType: 'spec-deliver:qa-code-reviewer', schema: REVIEW_SCHEMA, phase: 'Deliver' },
     )
     if (review.blocking.length > 0) {
@@ -307,7 +309,7 @@ Put each finding that must change in exactly one list:
 - blocking: wrong or missing behaviour that a new failing test can prove. Say what the test must prove.
 - escalate: anything a test cannot prove, such as a departure from design.md, a requirement no test can express, or a spec that is ambiguous or contradicts itself. A human decides these.
 Do not report style.
-Read files with the available file tools. Run one command per shell call, with no pipes or chaining.`,
+Read files with the available file tools. ${shellRules}`,
     { label: 'conformance', agentType: 'spec-deliver:qa-code-reviewer', schema: CONFORMANCE_SCHEMA, phase: 'Conformance' },
   )
 }
