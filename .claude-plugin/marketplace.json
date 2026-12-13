@@ -1,5 +1,6 @@
 {
   "name": "spec-deliver",
+  "description": "Spec-driven delivery for Claude Code and Codex",
   "owner": {
     "name": "Chris Bruford"
   },

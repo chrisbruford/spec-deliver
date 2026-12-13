@@ -1,4 +1,8 @@
-# Migrating to 4.5.2
+# Migrating to 4.6.0
+
+Spec Deliver now ships entry points for Claude Code and Codex in the same marketplace. Update the plugin to pick up the manifest-selected entry points. The command names, project verify file, and delivery state format carry over from 4.5.2. To add Codex to an existing Claude Code project, follow the [installation instructions](../README.md#once-per-repo).
+
+## 4.5.2
 
 4.5.2 makes two reviewer agents fit for use outside the workflow. Nothing changes for deliveries.
 

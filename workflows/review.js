@@ -1,7 +1,7 @@
 export const meta = {
   name: 'review',
   description: 'Review a diff through specialist lenses, verify each finding against the code, then dedup and rank',
-  whenToUse: 'Started by /spec-deliver:parallel-review, which supplies the base and the changed files.',
+  whenToUse: 'Started by the parallel-review skill, which supplies the base and the changed files.',
   phases: [
     { title: 'Select', detail: 'choose lenses for this diff' },
     { title: 'Review', detail: 'specialist lenses in parallel' },
@@ -31,7 +31,7 @@ if (input.ponytail) OPTIONAL_LENSES.ponytail = 'new code, abstractions, options 
 
 const badChange = input.change !== undefined && input.change !== null && !SAFE_CHANGE.test(input.change)
 if (!SAFE_REF.test(input.base || '') || !Array.isArray(files) || files.length === 0 || badChange) {
-  return { status: 'refused', reason: 'needs a valid base and a list of changed files. Start through /spec-deliver:parallel-review.' }
+  return { status: 'refused', reason: 'Needs a valid base and a list of changed files. Start through the parallel-review skill.' }
 }
 
 const { base, branch, stats = '' } = input
@@ -99,6 +99,8 @@ const VERIFY_SCHEMA = {
   },
 }
 
+const shellRules = 'Run one command per shell call from the target repository. Run Git commands as written, without adding git -C, pipes, or chaining that can change how permissions match.'
+
 // Selection may only narrow the optional lenses, and any doubt runs them.
 async function chooseLenses() {
   const optional = Object.keys(OPTIONAL_LENSES)
@@ -111,7 +113,8 @@ async function chooseLenses() {
 
 ${descriptions}
 
-Include a lens if the diff touches its area at all. When unsure, include it. Give a one-line reason for each lens you skip.`,
+Include a lens if the diff touches its area at all. When unsure, include it. Give a one-line reason for each lens you skip.
+${shellRules}`,
     { label: 'select lenses', model: 'haiku', effort: 'low', schema: SELECT_SCHEMA, phase: 'Select' },
   )
   if (!selection) return { chosen: optional, skipped: [] }
@@ -134,10 +137,11 @@ Diff size: ${stats || `${files.length} files`}
 Follow your prompt: apply the exhaustiveness mandate, the diff-walk loop and the final re-read. Findings only, do not modify code.
 Return every finding, list each file you reviewed in filesReviewed, and put what is done well in positives.
 
-Read files with the Read tool. Run one command per Bash call, with no pipes, semicolons or chaining: allow rules match single commands, so anything else is refused.`
+Read files with the available file tools. ${shellRules}`
 
-const ponytailPrompt = `Invoke the Skill tool with skill \`ponytail:ponytail-review\` to review the diff between \`${base}\` and \`HEAD\` on branch \`${branch}\`. Findings only, do not modify code.
-Report its Must fix findings as High, Should fix as Medium, and Nice to have as Low. List each file you reviewed in filesReviewed.`
+const ponytailPrompt = `Use the \`ponytail:ponytail-review\` skill to review the diff between \`${base}\` and \`HEAD\` on branch \`${branch}\`. Findings only, do not modify code.
+Report its Must fix findings as High, Should fix as Medium, and Nice to have as Low. List each file you reviewed in filesReviewed.
+${shellRules}`
 
 const runLens = lens => {
   if (lens === 'ponytail') {
@@ -218,7 +222,7 @@ function verifyPrompt(findings) {
   const listing = findings
     .map((finding, index) => `[${index}] ${finding.severity}: ${finding.title} at ${finding.file}:${finding.line}\nEvidence: ${finding.evidence}\nScenario: ${finding.scenario}`)
     .join('\n\n')
-  return `Check these findings from a review of \`${base}...HEAD\` against the code.\n\n${listing}\n\nINDEXES:${JSON.stringify(findings.map((_, index) => index))}`
+  return `Check these findings from a review of \`${base}...HEAD\` against the code.\n${shellRules}\n\n${listing}\n\nINDEXES:${JSON.stringify(findings.map((_, index) => index))}`
 }
 
 // Returns the findings that survive. Anything the verifier did not rule on stays, unverified.
