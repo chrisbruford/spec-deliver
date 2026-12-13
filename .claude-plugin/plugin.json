@@ -1,7 +1,8 @@
 {
   "name": "spec-deliver",
-  "version": "4.5.2",
+  "version": "4.6.0",
   "description": "Spec-driven delivery: short OpenSpec specs, human approval, test-first delivery checked by a deterministic gate, specialist review, and a PR with an evidence pack.",
+  "skills": "./hosts/claude/skills/",
   "author": {
     "name": "Chris Bruford"
   },

@@ -147,7 +147,7 @@ Gate: scripts/mutation.sh --mutate "**/Auth/*.cs" --break-at 100
 
 - **Compiled languages**: a test referencing a missing symbol fails to compile, which says nothing about behaviour. The test writer commits signature stubs so the failure is an assertion.
 - **Pre-commit hooks**: hooks may reject failing tests, so `--no-verify` is allowed on red commits only.
-- **Slow suites**: `gate red` runs the full `test` command once per group, and `gate task` runs the verify commands and the group's `Gate:` command. A gate call must finish inside the Bash tool's maximum timeout of 10 minutes, so point `test` at something faster if the suite takes longer, and scope a `Gate:` command to the group's files.
+- **Slow suites**: `gate red` runs the full `test` command once per group, and `gate task` runs the verify commands and the group's `Gate:` command. Keep gate calls within the shell tool's available timeout. Point `test` at something faster if the suite takes longer, and scope a `Gate:` command to the group's files.
 
 ## State File
 
@@ -172,7 +172,7 @@ Original idea text here
 
 ## Resume
 
-Run `/spec-deliver:spec-deliver` in Claude Code or `$spec-deliver:spec-deliver` in Codex. It reads the state file and reconciles it with disk. Inside delivery, `gate status` reports each group's state, so finished groups are skipped and a group left at red continues with its implementer.
+Invoke the delivery skill again. It reads the state file and reconciles it with disk. Inside delivery, `gate status` reports each group's state, so finished groups are skipped and a group left at red continues with its implementer.
 
 The gate's records live in `.git/spec-deliver/`, so a delivery belongs to one clone. In a fresh clone, `gate final` reports `red-not-checked` or `evidence-not-checked` because the proof that red failed, or that a `Gate:` command passed, is gone. Finish on the original clone, or have the engineer accept the gap in the evidence pack.
 

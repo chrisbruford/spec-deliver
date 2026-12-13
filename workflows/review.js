@@ -1,7 +1,7 @@
 export const meta = {
   name: 'review',
   description: 'Review a diff through specialist lenses, verify each finding against the code, then dedup and rank',
-  whenToUse: 'Started by /spec-deliver:parallel-review, which supplies the base and the changed files.',
+  whenToUse: 'Started by the parallel-review skill, which supplies the base and the changed files.',
   phases: [
     { title: 'Select', detail: 'choose lenses for this diff' },
     { title: 'Review', detail: 'specialist lenses in parallel' },
@@ -31,7 +31,7 @@ if (input.ponytail) OPTIONAL_LENSES.ponytail = 'new code, abstractions, options 
 
 const badChange = input.change !== undefined && input.change !== null && !SAFE_CHANGE.test(input.change)
 if (!SAFE_REF.test(input.base || '') || !Array.isArray(files) || files.length === 0 || badChange) {
-  return { status: 'refused', reason: 'needs a valid base and a list of changed files. Start through /spec-deliver:parallel-review.' }
+  return { status: 'refused', reason: 'Needs a valid base and a list of changed files. Start through the parallel-review skill.' }
 }
 
 const { base, branch, stats = '' } = input
@@ -134,9 +134,9 @@ Diff size: ${stats || `${files.length} files`}
 Follow your prompt: apply the exhaustiveness mandate, the diff-walk loop and the final re-read. Findings only, do not modify code.
 Return every finding, list each file you reviewed in filesReviewed, and put what is done well in positives.
 
-Read files with the Read tool. Run one command per Bash call, with no pipes, semicolons or chaining: allow rules match single commands, so anything else is refused.`
+Read files with the available file tools. Run one command per shell call, with no pipes, semicolons or chaining.`
 
-const ponytailPrompt = `Invoke the Skill tool with skill \`ponytail:ponytail-review\` to review the diff between \`${base}\` and \`HEAD\` on branch \`${branch}\`. Findings only, do not modify code.
+const ponytailPrompt = `Use the \`ponytail:ponytail-review\` skill to review the diff between \`${base}\` and \`HEAD\` on branch \`${branch}\`. Findings only, do not modify code.
 Report its Must fix findings as High, Should fix as Medium, and Nice to have as Low. List each file you reviewed in filesReviewed.`
 
 const runLens = lens => {

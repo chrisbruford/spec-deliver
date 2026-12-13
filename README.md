@@ -76,11 +76,11 @@ To enable the Claude Code plugin for contributors, add this to the repo's `.clau
 | `/spec-deliver:parallel-review [base]` | `$spec-deliver:parallel-review [base]` | Review a branch on its own |
 | `/spec-deliver:help` | `$spec-deliver:help` | Show help |
 
-If a run is interrupted, invoke the delivery skill again. It resumes from the state file and commits. Claude Code runs delivery and review as background workflows. Codex uses native subagents in the active session with the same workflow JavaScript and gate. `--max-output-tokens` is a Claude Code option. See the [Codex workflow instructions](docs/codex-workflows.md).
+If a run is interrupted, invoke the delivery skill again. It resumes from the state file and commits. Claude Code runs delivery and review as background workflows. Codex uses native subagents in the active session. `--max-output-tokens` is a Claude Code option. See the [Claude Code binding](hosts/claude/runtime.md) and [Codex binding](hosts/codex/runtime.md).
 
 ## How It Works
 
-See the [workflow reference](skills/spec-deliver/references/workflow.md) for the flow, gate modes, the verify file and commit trailers.
+Both manifests point to their own four entry points under `hosts/`. The entries bind arguments and runtime tools, then load the [shared procedures](procedures/spec-deliver.md). Both clients use the same JavaScript workflows and deterministic gate. See the [workflow reference](procedures/workflow-reference.md) for gate modes, the verify file and commit trailers.
 
 ### The gate
 

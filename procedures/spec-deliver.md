@@ -1,19 +1,12 @@
----
-description: "Take a change from idea to pull request: short spec, human approval, test-first delivery checked by a deterministic gate, specialist review, and an evidence pack. Use when the user wants to build a feature or fix through to a PR. Detects when a project has .config/spec-deliver/verify."
-argument-hint: "<idea or change-name> [--quick] [--high-risk] [--signoff] [--skip-explore] [--max-output-tokens N]"
----
-
 # Spec Deliver
 
 Take a change from idea to PR, with human checkpoints and automatic resume.
 
-See the [workflow reference](references/workflow.md) for the flow, the gate and the commit trailers.
+See the [workflow reference](workflow-reference.md) for the flow, the gate and the commit trailers.
 
 ## Running commands
 
-Run one command per Bash call, with no `;`, `&&` or pipes, because allow rules match single commands. Use Read and Glob rather than `cat`, `ls` or `test`, or `find` when Glob is not available. One denied command does not mean Bash is unavailable: rewrite it as a single command, or use another tool, before deciding you are blocked.
-
-In Codex, read the [Codex workflow instructions](../../docs/codex-workflows.md) before starting. Use the arguments from the user's message, the bundled gate by absolute path, and Codex's shell and user input tools. When an answer is required and no input tool is available, ask in chat and wait for the reply before proceeding. Keep the current phase in the state file so an interrupted run can resume.
+Use the runtime binding loaded by the entry point for shell commands, gate calls, workflow dispatch and user input. Re-read that binding when resuming or starting a workflow. Run one command per shell call. If a command is denied, check whether the binding provides another permitted way to run it.
 
 ## Tiers
 
@@ -34,7 +27,7 @@ If the request touches auth, payments, personal data or migrations and `--high-r
 1. **Explore**: refine the idea with the user
 2. **Propose**: write the spec artifacts
 3. **Approve**: human approval, recorded in a commit
-4. **Deliver**: the `spec-deliver:deliver` workflow, group by group
+4. **Deliver**: the `deliver` workflow, group by group
 5. **QA**: specialist review, then triage
 6. **Verify**: `spec-deliver-gate final` and the evidence pack
 7. **Archive**: sync specs and archive the change
@@ -44,15 +37,15 @@ If the request touches auth, payments, personal data or migrations and `--high-r
 
 ### Phase 0: Parse, check and resume
 
-1. **Parse arguments** from `$ARGUMENTS` in Claude Code and the user's invocation in Codex. Extract and remove `--quick`, `--high-risk`, `--signoff`, `--skip-explore` and `--max-output-tokens <n>`. `--quick` and `--high-risk` cannot be combined. The remaining text is a change name (kebab-case, no spaces) or a free-text idea. In Codex, if the user supplied `--max-output-tokens`, explain that it requires Claude Code and let them decide whether to continue without that option before changing any files.
+1. **Parse the invocation arguments**. Extract and remove `--quick`, `--high-risk`, `--signoff`, `--skip-explore` and `--max-output-tokens <n>`. `--quick` and `--high-risk` cannot be combined. The remaining text is a change name (kebab-case, no spaces) or a free-text idea. Check the binding for supported options. If an option is unavailable, explain why and let the user decide whether to continue without it before changing any files.
 
 2. **Check prerequisites**:
 
-   - Claude Code needs the Workflow tool. If it is unavailable, ask the user to enable Dynamic workflows in `/config` or check whether their admin set `disableWorkflows`. Codex needs Node.js and native subagents to run the bundled workflow adapter.
-   - Run `spec-deliver-gate version`. It prints a `GATE version PASS` line. In Codex, use `<plugin-root>/bin/spec-deliver-gate` as described in the Codex workflow instructions. If the command is unavailable, stop and check that the plugin is installed and enabled.
-   - `.config/spec-deliver/verify` must exist. If it is missing, direct the user to `/spec-deliver:init` in Claude Code or `$spec-deliver:init` in Codex.
+   - Check that the delivery runtime can dispatch independent workers. Stop if it is unavailable.
+   - Run `spec-deliver-gate version` using the binding. It prints a `GATE version PASS` line. If the command is unavailable, stop and check that the plugin is installed and enabled.
+   - `.config/spec-deliver/verify` must exist. If it is missing, direct the user to the init command from the binding.
 
-3. **Check for a state file** at `.config/spec-deliver/state.local.md`, using Glob.
+3. **Check for a state file** at `.config/spec-deliver/state.local.md`.
 
    If it exists and the invocation names a different change, ask the user whether to resume the old change or abandon it. Abandoning deletes the state file and leaves its branch and commits alone. Otherwise, if it exists, go to Phase 0A. If it does not, go to step 7.
 
@@ -60,9 +53,11 @@ If the request touches auth, payments, personal data or migrations and `--high-r
 
 4. **Read the state file** at `.config/spec-deliver/state.local.md`. Restore `change`, `branch`, `phase`, `tier`, `signoff` and `approved_sha` from the saved run.
 
+   Use the binding's resume instructions before switching branches or dispatching work if a previous run may still have workers in this checkout. Wait for ongoing work and recover any available result. A pending run is neither a failure nor a reason to start another run.
+
    If `git branch --show-current` differs from `branch`, run `git switch <branch>`. Never resume on another branch, because the next commit would land there.
 
-5. **Reconcile with disk**. Use Glob on `openspec/changes/archive/*-<change>` to see whether the change is archived.
+5. **Reconcile with disk**. Check `openspec/changes/archive/*-<change>` to see whether the change is archived.
 
    For standard and high-risk tiers, also count `- [x]` and `- [ ]` in `openspec/changes/<change>/tasks.md`, and run `openspec status --change "<change>" --json`.
 
@@ -71,7 +66,7 @@ If the request touches auth, payments, personal data or migrations and `--high-r
    | exploring | No change dir | exploring |
    | proposing | Partial artifacts | proposing |
    | reviewing | All artifacts present | reviewing (ask for approval again) |
-   | delivering | Mix of [x] and [ ] tasks | delivering (restart the workflow, it resumes from commits) |
+   | delivering | Mix of [x] and [ ] tasks | delivering (recover the prior run or resume from commits) |
    | delivering | All tasks [x] | qa (delivery finished) |
    | qa | All tasks [x] | qa |
    | verifying | All tasks [x] | verifying |
@@ -83,6 +78,8 @@ If the request touches auth, payments, personal data or migrations and `--high-r
    If the phase is `delivering` or later, check the approval with `git merge-base --is-ancestor <approved_sha> HEAD`. If `approved_sha` is empty or not an ancestor of HEAD, tell the user and go back to Phase 3. A state file from 3.x has no approval, and the workflow refuses to run without one.
 
 6. **Show a resume summary** with the change, phase, tier and task progress, then jump to that phase. If the phase is `reviewing`, check the source as in step 13 first.
+
+   Handle any recovered workflow result at its original continuation point. If the result for a completed `--signoff` group is unavailable, confirm the user's sign-off for that group before starting another. If QA or verification has no saved conformance result and still needs one, rerun `deliver` with the approved groups. The workflow skips groups the gate recorded as green.
 
 ### Phase 1: Explore
 
@@ -123,13 +120,13 @@ If the request touches auth, payments, personal data or migrations and `--high-r
 
 10. **Explore**. Steps 7 to 9 always run: with `--quick` or `--skip-explore`, skip only step 10.
 
-    In Claude Code, invoke `opsx:explore` with `<idea text>` using the Skill tool. In Codex, use `openspec-explore` per the Codex workflow instructions. Let the user drive. When they say something like "looks good" or "let's go", continue to Phase 2.
+    Use the binding to load OpenSpec's explore skill with `<idea text>`. Let the user drive. When they say something like "looks good" or "let's go", continue to Phase 2.
 
 ### Phase 2: Propose
 
 **`--quick`**: skip OpenSpec. Write the acceptance criteria as a short list, each one something a test can prove. Go to Phase 3.
 
-11. **Generate artifacts**. In Claude Code, invoke `opsx:propose` with `<change-name>` using the Skill tool. In Codex, use `openspec-propose` per the Codex workflow instructions.
+11. **Generate artifacts**. Use the binding to load OpenSpec's propose skill with `<change-name>`.
 
     Keep specs short. A long spec is not more accurate, and it costs review time. For standard tier, a stub `design.md` is enough: the stock schema requires the file, not an essay. For `--high-risk`, write a full design.
 
@@ -170,7 +167,7 @@ If the request touches auth, payments, personal data or migrations and `--high-r
 
     Show the change name, tier, files to read (or the acceptance criteria for `--quick`), task groups, the commands in `.config/spec-deliver/verify`, and any `Gate:` lines in `tasks.md`. Those commands define done, and they are frozen at approval.
 
-14. **Wait for approval**. Use AskUserQuestion: "Review the spec. Say **approved** to start delivery, or describe what to change." This is the main quality gate, so never skip it or infer approval.
+14. **Wait for approval**. Ask the user to review the spec and say **approved** to start delivery, or describe what to change. This is the main quality gate, so never skip it or infer approval.
 
     If the user requests changes, make them and ask again. If they cancel, delete the state file and stop.
 
@@ -200,17 +197,14 @@ If the request touches auth, payments, personal data or migrations and `--high-r
     - `change`: the change name. Omit it for `--quick`, and pass `brief` with the acceptance criteria instead.
     - `groups`: one `{id, title, kind}` per group in `tasks.md` that still has unticked tasks. `id` is the heading number, and `kind` is `code`, `no-test` or `refactor`. For `--quick`, use `[{id: "1", title: "<summary>", kind: "code"}]`. If the verify file has no `test` line, there is nothing to run red against, so use `kind: "no-test"`.
     - `constraints`: anything the proposal or design says must not change, plus resolved decisions.
-    - `maxOutputTokens`: the `--max-output-tokens` value, if given.
+    - `maxOutputTokens`: the `--max-output-tokens` value, if given and supported by the binding.
     - `conformance: false` for a `--signoff` run that is not the last group, because later groups' scenarios are not delivered yet. Omit it otherwise.
 
-17. **Start delivery**. For `--signoff`, pass one group per run.
-
-    - Claude Code: call the Workflow tool with name `spec-deliver:deliver` and those `args`. Tell the user delivery has started and that `/workflows` shows progress. Then **end your turn**. The workflow runs in the background and its completion notification restarts you here.
-    - Codex: run `deliver` with those `args`, following the [Codex workflow instructions](../../docs/codex-workflows.md). Stay in this session, report progress by group, and use its `result` in step 18.
+17. **Start delivery**. Use the binding to run `deliver` with those `args`, then wait for its result before proceeding. For `--signoff`, pass one group per run. If the workflow runs in the background, use the binding's handoff instructions and continue at step 18 on completion.
 
 18. **When the workflow finishes**, read its result:
 
-    - `complete`: continue. Keep the result's `conformance` verdicts for Phase 6. For `--signoff`, sign-off covers every group, including the last: show what the group changed and ask with AskUserQuestion, then repeat step 17 if groups remain.
+    - `complete`: continue. Keep the result's `conformance` verdicts for Phase 6. For `--signoff`, sign-off covers every group, including the last: show what the group changed and wait for approval, then repeat step 17 if groups remain.
     - `stopped` with reason `test-defect`: the implementer says a test is wrong, and `detail` proposes a fix. Read the test and check the claim, then ask the user. If they agree, make only that test change. Never rewrite history to change a test. If the test is wrong because the spec or design is wrong, amend the spec first (step 18a).
 
       For a `code` group, commit the change and record it, then repeat step 17:
@@ -227,7 +221,7 @@ If the request touches auth, payments, personal data or migrations and `--high-r
     - `stopped` with reason `conformance-escalate`: the conformance review found something no test can prove, such as a departure from `design.md` or an ambiguous spec. Show `detail` and ask the user to fix the code in this session, amend the spec (step 18a) if the spec or design is what is wrong, or accept it as a gap in the evidence pack. Repeat step 17 after a fix or an amendment, so the conformance review runs again.
     - `stopped` with reason `conformance-failed`: the fix rounds did not clear the conformance findings in `detail`. Report them and ask the user how to proceed.
     - `stopped` with a `fixGroup` in the result: the stop happened inside a conformance fix group. Handle the reason as above, then add `fixGroup` to `groups` when you repeat step 17, so the group resumes from its commits.
-    - `stopped` for any other reason: report `reason`, `group` and `detail`, and ask the user how to proceed. Do not work around a stop. Rerunning resumes from commits. In Claude Code, if the detail says the auto mode classifier denied a gate command, tell the user that `/auto-mode-setup` can describe `spec-deliver-gate` as this repo's local test gate.
+    - `stopped` for any other reason: report `reason`, `group` and `detail`, and ask the user how to proceed. Do not work around a stop. Use the binding to diagnose permissions and resume from commits when appropriate.
     - `refused`: report the reason and stop.
 
     Carry the result's `notes` into Phase 5.
@@ -236,7 +230,7 @@ If the request touches auth, payments, personal data or migrations and `--high-r
 
     1. Edit only `openspec/changes/<change-name>/specs/`, `proposal.md` and `design.md`. Edit `tasks.md` too if the correction needs new work: add a group, never remove or untick one, because the gate still requires every group the plan has held. Do not touch the verify file, tests, CI, test runner config or `openspec/specs/`. An amendment corrects what to build. It must not change what done means.
     2. Run `openspec validate "<change-name>" --strict`.
-    3. Show the user the diff and the reason for it. Use AskUserQuestion: "Approve this amendment to <change-name>?" Never infer approval. If the user says no, use `git restore` to drop the edit and ask how to proceed.
+    3. Show the user the diff and the reason for it. Ask "Approve this amendment to <change-name>?" and wait for explicit approval. If the user says no, use `git restore` to drop the edit and ask how to proceed.
     4. On approval, commit only those files:
 
        ```bash
@@ -258,7 +252,7 @@ If the request touches auth, payments, personal data or migrations and `--high-r
 
 ### Phase 5: QA
 
-19. **Run the review**. Use the [parallel review skill](../parallel-review/SKILL.md) with `<base> --change <change-name>` where base is the default branch. Prefer `origin/<default>`. Omit `--change` for `--quick`. In Claude Code, invoke `spec-deliver:parallel-review` via the Skill tool, end your turn, and continue when the background workflow reports. In Codex, follow the linked skill in this session and continue after it writes the report.
+19. **Run the review**. Follow the [shared parallel review procedure](parallel-review.md) with the current runtime binding and `<base> --change <change-name>`, where base is the default branch. Prefer `origin/<default>`. Omit `--change` for `--quick`. Continue here after the review procedure writes the report and resolves or reports coverage gaps.
 
     Success is **coverage, not zero findings**: every file has a verdict and any failed lens is flagged. Zero findings is empirically unreachable with stochastic reviewers (arXiv:2509.01494).
 
@@ -323,7 +317,7 @@ If the request touches auth, payments, personal data or migrations and `--high-r
 
 Skip this phase for `--quick`.
 
-25. **Archive the change**. In Claude Code, invoke `opsx:archive` with `<change-name>` using the Skill tool. In Codex, use `openspec-archive-change` per the Codex workflow instructions. This syncs delta specs into `openspec/specs/` and moves the change to the archive.
+25. **Archive the change**. Use the binding to load OpenSpec's archive skill with `<change-name>`. This syncs delta specs into `openspec/specs/` and moves the change to the archive.
 
     Then commit the archive output (the synced `openspec/specs/` deltas and the moved change directory) with a descriptive message. In local mode, stage it with `git add -f`.
 
@@ -331,7 +325,7 @@ Skip this phase for `--quick`.
 
 26. **Create the pull request**. Run `gh pr view` first: if a PR already exists for this branch, push and skip to the next step. Otherwise push the branch and run `gh pr create`.
 
-    In Codex, use the explicit authorization the user has already given for the push, PR creation and any evidence comment. Ask before sending anything outside that authorization. Use the active sandbox and approval policy for those commands.
+    Use the explicit authorization the user has already given for the push, PR creation and any evidence comment. Ask before sending anything outside that authorization. Follow the binding and the active approval policy for those commands.
 
     The body describes the end state: what the code does after merge. It does not tell the story of the delivery. Leave out the gate result, the groups, red to green, the scenario table, the review verdict and findings, and the fixes made on the way. The evidence pack holds them. Write these sections:
 

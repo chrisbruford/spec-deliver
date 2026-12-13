@@ -73,7 +73,7 @@ test('lenses use plugin-prefixed agents', async () => {
 
 test('reviewers are told allow rules match single commands', async () => {
   const { calls } = await run(base, world())
-  assert.match(calls.find(c => c.label === 'lens tests').prompt, /one command per Bash call/i)
+  assert.match(calls.find(c => c.label === 'lens tests').prompt, /one command per shell call/i)
 })
 
 test('ponytail is offered to the selector only when the skill is available', async () => {
