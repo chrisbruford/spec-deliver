@@ -1,3 +1,11 @@
+# Migrating to 4.6.1
+
+4.6.1 lets a gate run for longer than the 10 minute shell limit in Claude Code. In-flight deliveries resume without changes.
+
+| Before | After |
+| --- | --- |
+| The gate runner returned "still running in background" when a gate passed the limit, and delivery stopped with `baseline-failed` although no test had failed | The gate runner waits for the `GATE` line, however long the gate takes |
+
 # Migrating to 4.6.0
 
 Spec Deliver now ships entry points for Claude Code and Codex in the same marketplace. Update the plugin to pick up the manifest-selected entry points. The command names, project verify file, and delivery state format carry over from 4.5.2. To add Codex to an existing Claude Code project, follow the [installation instructions](../README.md#once-per-repo).
