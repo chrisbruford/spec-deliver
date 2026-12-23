@@ -1,6 +1,6 @@
 {
   "name": "spec-deliver",
-  "version": "4.6.0",
+  "version": "4.6.1",
   "description": "Spec-driven delivery with OpenSpec, human approval, a test-first gate, specialist review, and PR evidence.",
   "skills": "./hosts/codex/skills/",
   "interface": {

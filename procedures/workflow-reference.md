@@ -147,7 +147,7 @@ Gate: scripts/mutation.sh --mutate "**/Auth/*.cs" --break-at 100
 
 - **Compiled languages**: a test referencing a missing symbol fails to compile, which says nothing about behaviour. The test writer commits signature stubs so the failure is an assertion.
 - **Pre-commit hooks**: hooks may reject failing tests, so `--no-verify` is allowed on red commits only.
-- **Slow suites**: `gate red` runs the full `test` command once per group, and `gate task` runs the verify commands and the group's `Gate:` command. Keep gate calls within the shell tool's available timeout. Point `test` at something faster if the suite takes longer, and scope a `Gate:` command to the group's files.
+- **Slow suites**: `gate red` runs the full `test` command once per group, and `gate task` runs the verify commands and the group's `Gate:` command. In Claude Code, the gate runner keeps waiting when a gate command passes the shell tool's 10 minute limit, so a `test` command may queue behind another suite. It must wait and not fail, because `gate red` reads any failure as a failing test. In Codex, keep gate calls within the shell tool's available timeout. Point `test` at something faster if the suite takes longer, and scope a `Gate:` command to the group's files.
 
 ## State File
 

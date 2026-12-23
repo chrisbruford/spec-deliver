@@ -30,6 +30,7 @@ check "no references to retired tools" bash -c '! grep -rnIiE "ralph|tracey|opsx
 check "the approval commit carries the trailer the gate needs" grep -q 'Spec-Approved: <change-name>' "$S"
 check "Claude ends its turn after starting the workflow" grep -q 'end your turn' "$CLAUDE_RUNTIME"
 check "Claude checks for a pending run before dispatching workers" grep -q 'If it is still running, wait for it' "$CLAUDE_RUNTIME"
+check "the gate runner waits for a gate that outlasts the shell timeout" grep -q "^\`until tail -n 1 <output file> | grep -q '^GATE '" agents/gate-runner.md
 check "the final gate runs in the main session" grep -q 'Do not delegate it' "$S"
 check "the licence the manifest claims exists" grep -q "MIT License" LICENSE
 check "plugin manifest points at the new repo" grep -q 'chrisbruford/spec-deliver' .claude-plugin/plugin.json
