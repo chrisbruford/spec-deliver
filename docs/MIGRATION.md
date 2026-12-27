@@ -1,3 +1,7 @@
+# Migrating to 4.6.2
+
+4.6.2 ends the wait for a long gate when the gate ends. Before, Claude Code's `[exited with code N]` line hid the result, and the wait ran until the shell limit of 10 minutes. In-flight deliveries resume without changes.
+
 # Migrating to 4.6.1
 
 4.6.1 lets a gate run for longer than the 10 minute shell limit in Claude Code. In-flight deliveries resume without changes.
