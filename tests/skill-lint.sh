@@ -30,7 +30,24 @@ check "no references to retired tools" bash -c '! grep -rnIiE "ralph|tracey|opsx
 check "the approval commit carries the trailer the gate needs" grep -q 'Spec-Approved: <change-name>' "$S"
 check "Claude ends its turn after starting the workflow" grep -q 'end your turn' "$CLAUDE_RUNTIME"
 check "Claude checks for a pending run before dispatching workers" grep -q 'If it is still running, wait for it' "$CLAUDE_RUNTIME"
-check "the gate runner waits for a gate that outlasts the shell timeout" grep -q "^\`until tail -n 1 <output file> | grep -q '^GATE '" agents/gate-runner.md
+# Runs the gate runner's own wait condition on the ways that a background command's output ends.
+# shellcheck disable=SC2016 # the backticks are Markdown
+WAIT=$(sed -n 's/^`until \(.*\); do sleep 5; done; .*`$/\1/p' agents/gate-runner.md)
+stops() { # stops <output>: does the wait end on this output?
+  local out status
+  out=$(mktemp); printf '%b' "$1" >"$out"
+  bash -c "${WAIT//<output file>/$out}"; status=$?
+  rm -f "$out"; return "$status"
+}
+waits() { ! stops "$1"; }
+check "the gate runner waits for a gate that outlasts the shell timeout" test -n "$WAIT"
+check "the wait ends at the result line" stops 'ok 1\nGATE task PASS group=1\n'
+check "the wait ends when Claude Code adds the exit code" stops 'GATE task PASS group=1\n\n[exited with code 0]'
+check "the wait ends when a wrapper prints after the result line" stops 'GATE task PASS group=1\n15:27\n\n[exited with code 0]\n'
+check "the wait ends when the gate stops with no result line" stops 'command not found\n\n[exited with code 127]'
+check "the wait goes on while the tests run" waits 'ok 1\nok 2\n'
+check "the wait goes on after a test prints a result line" waits 'GATE task PASS group=1\nok 2\n'
+check "the gate runner reports the result line and not the exit code line" grep -q 'the last line of the output that starts with `GATE`' agents/gate-runner.md
 check "the final gate runs in the main session" grep -q 'Do not delegate it' "$S"
 check "the licence the manifest claims exists" grep -q "MIT License" LICENSE
 check "plugin manifest points at the new repo" grep -q 'chrisbruford/spec-deliver' .claude-plugin/plugin.json
